@@ -99,8 +99,9 @@ test('CVSS labels show only the available score and a neutral marker when absent
 test('CVSS falling-speed classes have strict ordered, non-overlapping random ranges', () => {
   const pacing=threatTuning(24);
   const samples=[{cvss:null},{cvss:{score:3.9}},{cvss:{score:4}},{cvss:{score:7}},{cvss:{score:9}}];
+  const speedsAt=(r)=>samples.map(record=>fallingSpeed(record,pacing,()=>r));
   for(const random of [0,0.5,0.999999]){
-    const speeds=samples.map(record=>fallingSpeed(record,pacing,()=>random));
+    const speeds=speedsAt(random);
     for(let i=1;i<speeds.length;i++) assert.ok(speeds[i]>speeds[i-1], `class order violated at random=${random}: ${speeds}`);
     assert.ok(speeds.at(-1)<=pacing.verticalSpeed.critical);
   }
@@ -124,6 +125,15 @@ test('desktop rack count scales with available width and every horizontal positi
     for(let x=0;x<=Math.ceil(layout.width);x++) assert.ok(rackIndexAt(x,layout)>=0&&rackIndexAt(x,layout)<layout.count);
     assert.equal(rackIndexAt(0,layout),0);
     assert.equal(rackIndexAt(layout.width,layout),layout.count-1);
+  }
+});
+
+test('ten explicit racks span desktop width without changing their health budget', () => {
+  for(const width of [320,390,768,1280,1920]) {
+    const layout=rackLayout(width,10);
+    assert.equal(layout.count,10);
+    assert.ok(Math.abs(layout.left-15)<1e-9);
+    assert.ok(Math.abs(layout.centers.at(-1)+layout.rackWidth/2-(width-15))<1e-9);
   }
 });
 
@@ -244,10 +254,36 @@ test('bundled year schedules never lower the previous appearance rate', () => {
   }
 });
 
-test('rack impact animation has a short bounded lifetime', () => {
-  assert.deepEqual(impactEffectFrame({startedAt:100, x:20, y:30}, 100), {progress:0, x:20, y:30});
-  assert.ok(impactEffectFrame({startedAt:100, x:20, y:30}, 280).progress > 0);
-  assert.equal(impactEffectFrame({startedAt:100, x:20, y:30}, 460), null);
+test('CVSS labels render on threats and rack hits use the dynamic visible layout', () => {
+  const app = readFileSync(new URL('../src/app.mjs', import.meta.url), 'utf8');
+  const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
+  assert.match(app, /fillText\(cvssLabel\(t\.record,'—'\),t\.x,t\.y\)/);
+  assert.match(app, /rackLayout\(w,servers\.length\)/);
+  assert.match(app, /rackIndexAt\(t\.x,layout\)/);
+  assert.match(app, /if\(!hasStarted&&r\.width>0\)servers=createServerHealth\(10,100\)/);
+  assert.equal(cvssLabel({cvss:{score:9.8}}), '9.8');
+  assert.equal(cvssLabel({cvss:{score:5}}), '5.0');
+  assert.equal(cvssLabel({cvss:null}), '—');
+  for (const width of [320,390,768,1280,1920]) {
+    const layout=rackLayout(width);
+    const mapped=Array.from({length:101},(_,i)=>rackIndexAt(width*i/100,layout));
+    assert.ok(mapped.every(i=>i>=0&&i<layout.count));
+    assert.equal(rackIndexAt(0,layout),0);
+    assert.equal(rackIndexAt(width,layout),layout.count-1);
+  }
+  assert.ok(rackLayout(1280).count>rackLayout(390).count);
+  assert.match(html, /id="controls-desktop"/);
+  assert.match(html, /id="controls-mobile"/);
+});
+
+test('localized control hints switch visibility without forcing mobile overflow', () => {
+  const css = readFileSync(new URL('../arcade.css', import.meta.url), 'utf8');
+  const app = readFileSync(new URL('../src/app.mjs', import.meta.url), 'utf8');
+  assert.match(app, /controlsDesktop:/);
+  assert.match(app, /controlsMobile:/);
+  assert.match(css, /desktop-hint/);
+  assert.match(css, /mobile-hint/);
+  assert.match(css, /overflow-wrap:anywhere/);
 });
 
 test('target colors follow CVSS bands and unscored targets are neutral', () => {
@@ -261,22 +297,10 @@ test('target colors follow CVSS bands and unscored targets are neutral', () => {
   assert.match(app, /cvssTargetColor\(t\.record\)/);
 });
 
-test('mobile and desktop control copy exists in both locales and is responsive', () => {
-  const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
-  const app = readFileSync(new URL('../src/app.mjs', import.meta.url), 'utf8');
-  const css = readFileSync(new URL('../arcade.css', import.meta.url), 'utf8');
-  assert.match(html, /id="controls-desktop"/);
-  assert.match(html, /id="controls-mobile"/);
-  assert.match(app, /controlsDesktop:/);
-  assert.match(app, /controlsMobile:/);
-  assert.match(css, /desktop-hint/);
-  assert.match(css, /mobile-hint/);
-  assert.match(css, /overflow-wrap:anywhere/);
-});
-
-test('initial rack count also fills the available width before play starts', () => {
-  const app = readFileSync(new URL('../src/app.mjs', import.meta.url), 'utf8');
-  assert.match(app, /if\(!hasStarted&&r\.width>0\)servers=createServerHealth\(rackLayout\(r\.width\)\.count,100\)/);
+test('rack impact animation has a short bounded lifetime', () => {
+  assert.deepEqual(impactEffectFrame({startedAt:100, x:20, y:30}, 100), {progress:0, x:20, y:30});
+  assert.ok(impactEffectFrame({startedAt:100, x:20, y:30}, 280).progress > 0);
+  assert.equal(impactEffectFrame({startedAt:100, x:20, y:30}, 460), null);
 });
 
 test('game loop safely skips frames when responsive layout temporarily has zero size', () => {

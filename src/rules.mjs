@@ -1,4 +1,3 @@
-// Score bands follow CVSS: critical >=9, high >=7, medium >=4, low <4; missing stays unscored.
 const BANDS = ['critical', 'high', 'medium', 'low', 'unscored'];
 
 export function waveCount(publishedTotal, baselineTotal = 25059) {
@@ -89,7 +88,6 @@ export function indicatorColor(server, indicatorIndex, now) {
   return phase < 0.56 ? '#a3e635' : '#34445c';
 }
 
-// Exact one-tenth of original max(740, width * 1.35); fall speed depends on CVSS only at the >=9.5 critical threshold.
 export function kiteSpeed(width) {
   if (!Number.isFinite(width) || width <= 0) throw new RangeError('width must be positive and finite');
   return Math.max(74, width * 0.135);
@@ -125,8 +123,9 @@ export function rackLayout(width, count = null) {
   const margin = 15, maxRackWidth = 56, maxGap = 8, minRackWidth = 18;
   const rackCount = count ?? Math.max(10, Math.ceil((width - margin * 2 + maxGap) / (maxRackWidth + maxGap)));
   if (!Number.isInteger(rackCount) || rackCount < 1) throw new RangeError('rack count must be a positive integer');
-  const gap = rackCount === 1 ? 0 : Math.min(maxGap, Math.max(0, (width - margin * 2 - rackCount * minRackWidth) / (rackCount - 1)));
+  let gap = rackCount === 1 ? 0 : Math.min(maxGap, Math.max(0, (width - margin * 2 - rackCount * minRackWidth) / (rackCount - 1)));
   const rackWidth = Math.max(1, Math.min(maxRackWidth, (width - margin * 2 - gap * (rackCount - 1)) / rackCount));
+  if(count !== null && rackCount > 1) gap = Math.max(gap, (width - margin * 2 - rackCount * rackWidth) / (rackCount - 1));
   const usedWidth = rackCount * rackWidth + (rackCount - 1) * gap;
   const left = (width - usedWidth) / 2;
   const centers = Array.from({length: rackCount}, (_, index) => left + index * (rackWidth + gap) + rackWidth / 2);
@@ -141,7 +140,6 @@ export function rackIndexAt(x, layout) {
   }
   return nearest;
 }
-
 
 export function pointerKitePosition(width, pointerX) {
   if (!Number.isFinite(width) || width <= 0 || !Number.isFinite(pointerX)) throw new RangeError('width and pointerX must be finite; width must be positive');
